@@ -12,7 +12,7 @@ public class LoggingNotificationSender implements NotificationSender {
 
     @Override
     public void send(Notification notification) {
-        log.info("[NOTIFICATION] patientId={} type={} appointmentId={} | {}",
+        log.info("[Notify] patientId={} type={} appointmentId={} | {}",
                 notification.getPatientId(),
                 notification.getType(),
                 notification.getAppointmentId(),
