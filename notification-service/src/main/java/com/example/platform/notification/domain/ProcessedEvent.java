@@ -1,0 +1,32 @@
+package com.example.platform.notification.domain;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.UUID;
+
+@Entity
+@Table(name = "processed_events")
+public class ProcessedEvent {
+
+    @Id
+    @Column(name = "event_id")
+    private UUID eventId;
+
+    @Column(name = "processed_at", nullable = false, updatable = false)
+    private Instant processedAt;
+
+    public static ProcessedEvent of(UUID eventId, Clock clock) {
+        ProcessedEvent pe  = new ProcessedEvent();
+        pe.eventId         = eventId;
+        pe.processedAt     = Instant.now(clock);
+        return pe;
+    }
+
+    public UUID    getEventId()       { return eventId; }
+    public Instant getProcessedAt()   { return processedAt; }
+}

@@ -1,0 +1,143 @@
+services:
+
+  # ── Postgres 16 ─────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: platform
+      POSTGRES_PASSWORD: platform
+      POSTGRES_DB: platform          # default DB required by the image; services use their own
+    volumes:
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U platform"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── Apache Kafka 3.8 — KRaft (no ZooKeeper) ──────────────────────────────────
+  kafka:
+    image: apache/kafka:3.8.0
+    environment:
+      # ── KRaft identity ────────────────────────────────────────────────────────
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller       # combined single-node mode
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk          # stable base64 UUID (22 chars)
+
+      # ── Listener definitions ──────────────────────────────────────────────────
+      # Three named listeners, each bound to 0.0.0.0 on a distinct port:
+      #   PLAINTEXT      :9092  — container-to-container traffic
+      #   PLAINTEXT_HOST :29092 — host-machine traffic (mapped via ports below)
+      #   CONTROLLER     :9093  — KRaft controller-to-controller (never exposed)
+      KAFKA_LISTENERS: >-
+        PLAINTEXT://0.0.0.0:9092,
+        PLAINTEXT_HOST://0.0.0.0:29092,
+        CONTROLLER://0.0.0.0:9093
+
+      # Addresses Kafka tells *clients* to use after the initial bootstrap.
+      # PLAINTEXT uses the Docker service name so other containers resolve it.
+      # PLAINTEXT_HOST uses localhost so your laptop's producer/consumer works.
+      KAFKA_ADVERTISED_LISTENERS: >-
+        PLAINTEXT://kafka:9092,
+        PLAINTEXT_HOST://localhost:29092
+
+      # Maps each listener name to a security protocol.
+      # All three are plain-text for local dev; swap SASL_SSL in production.
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: >-
+        PLAINTEXT:PLAINTEXT,
+        PLAINTEXT_HOST:PLAINTEXT,
+        CONTROLLER:PLAINTEXT
+
+      # ── KRaft controller wiring ───────────────────────────────────────────────
+      # Quorum voters: <nodeId>@<host>:<controllerPort>
+      # Uses the service name so the broker can reach itself inside Docker.
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER   # tells KRaft which listener is the controller channel
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT   # used for replication between brokers
+
+      # ── Single-node dev defaults ──────────────────────────────────────────────
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    ports:
+      # Only the host-facing listener is published; internal traffic stays on the Docker network.
+      - "29092:29092"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+  # ── appointment-service ───────────────────────────────────────────────────────
+  appointment-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        MODULE: appointment-service
+    image: appointment-service:latest
+    ports:
+      - "8081:8081"
+    environment:
+      SERVER_PORT: 8081
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/appointments
+      SPRING_DATASOURCE_USERNAME: platform
+      SPRING_DATASOURCE_PASSWORD: platform
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  # ── notification-service ──────────────────────────────────────────────────────
+  notification-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        MODULE: notification-service
+    image: notification-service:latest
+    ports:
+      - "8082:8082"
+    environment:
+      SERVER_PORT: 8082
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/notifications
+      SPRING_DATASOURCE_USERNAME: platform
+      SPRING_DATASOURCE_PASSWORD: platform
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  # ── billing-service ───────────────────────────────────────────────────────────
+  billing-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        MODULE: billing-service
+    image: billing-service:latest
+    ports:
+      - "8083:8083"
+    environment:
+      SERVER_PORT: 8083
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/billing
+      SPRING_DATASOURCE_USERNAME: platform
+      SPRING_DATASOURCE_PASSWORD: platform
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

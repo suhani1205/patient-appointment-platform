@@ -1,0 +1,32 @@
+# ── Build output ──────────────────────────────────────────────────────────────
+target/
+build/
+
+# ── Maven wrapper jar (keep the wrapper itself) ───────────────────────────────
+!.mvn/wrapper/maven-wrapper.jar
+
+# ── IDE — IntelliJ IDEA ───────────────────────────────────────────────────────
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# ── IDE — Eclipse / STS ───────────────────────────────────────────────────────
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+# ── IDE — VS Code ─────────────────────────────────────────────────────────────
+.vscode/
+
+# ── OS ────────────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── Secrets / local overrides ─────────────────────────────────────────────────
+*.env
+.env

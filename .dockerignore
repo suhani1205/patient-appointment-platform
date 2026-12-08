@@ -1,0 +1,25 @@
+# Keep the Docker build context lean — exclude everything that isn't source code
+# or Maven project files needed by the multi-stage build.
+
+# ── Build output ──────────────────────────────────────────────────────────────
+**/target/
+**/build/
+
+# ── IDE ───────────────────────────────────────────────────────────────────────
+.idea/
+**/*.iml
+**/*.iws
+**/*.ipr
+.vscode/
+
+# ── OS ────────────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── Git ───────────────────────────────────────────────────────────────────────
+.git/
+.gitignore
+
+# ── Docs (not needed in image) ────────────────────────────────────────────────
+README.md
+docker-compose.yml
